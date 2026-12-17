@@ -1,0 +1,241 @@
+<!doctype html>
+<notebook theme="air">
+  <title>Final Project D3</title>
+  <script id="1" type="text/markdown">
+    # Final Project D3
+
+  </script>
+  <script id="3" type="application/vnd.observable.javascript" pinned="">
+    original_energy_data = FileAttachment("global-data-on-sustainable-energy.csv").csv({typed: true})
+  </script>
+  <script id="5" type="application/vnd.observable.javascript" pinned="">
+    Inputs.table(original_energy_data)
+  </script>
+  <script id="7" type="text/markdown">
+    Filtering Data:
+  </script>
+  <script id="10" type="application/vnd.observable.javascript" pinned="">
+    original_energy_data.columns =
+
+    Plot.plot({
+      height:2000,
+      marginLeft:100,
+      x:{label:"Years ->",tickFormat:"d"},
+      y:{label:null},
+      marks: [
+        Plot.tickX(original_energy_data.filter(d => Number.isInteger(d.Year)),{x:"Year", y: "Entity", strokeOpacity:0.5})
+      ]
+    })
+
+  </script>
+  <script id="42" type="application/vnd.observable.javascript" pinned="">
+    energy_data = original_energy_data.filter(d => d.gdp_per_capita !== null && d.Year < 2020 && d.Renewable_Energy_share__to_Total_Energy_Consumption_percent !== null)
+  </script>
+  <script id="11" type="application/vnd.observable.javascript" pinned="">
+    years = Array.from(new Set(energy_data.map(d=> d.Year))).sort(d3.ascending)
+
+  </script>
+  <script id="34" type="application/vnd.observable.javascript" pinned="">
+    countries = Array.from(new Set(energy_data.map(d=> d.Entity))).sort(d3.ascending)
+  </script>
+  <script id="16" type="application/vnd.observable.javascript" pinned="">
+    chartWidth = 1200;
+  </script>
+  <script id="37" type="application/vnd.observable.javascript" pinned="">
+    chartHeight = 900;
+  </script>
+  <script id="38" type="application/vnd.observable.javascript" pinned="">
+    margin = ({top:20,right:30,bottom:50,left:60})
+  </script>
+  <script id="14" type="text/markdown">
+    Create Bubble Area which encodes Land Area KM^2.
+    Countries with higher renewable energy percentage share to total energy consumption progresses upper right.
+  </script>
+  <script id="15" type="application/vnd.observable.javascript" pinned="">
+    xRenewableEnergyPercent = d3.scaleLinear([0,100],[margin.left,chartWidth - margin.right])
+  </script>
+  <script id="39" type="application/vnd.observable.javascript" pinned="">
+    yGDP = d3.scaleLinear([0,90000],[chartHeight - margin.bottom, margin.top])
+  </script>
+  <script id="40" type="application/vnd.observable.javascript" pinned="">
+    radius = d3.scaleSqrt([0,d3.max(energy_data,d=> d.Land_Area_Km2)],[0,40])
+  </script>
+  <script id="48" type="application/vnd.observable.javascript" pinned="">
+    concentration = d3.scaleSequential(d3.interpolateRdYlBu).domain([0, 500000000])
+  </script>
+  <script id="49" type="text/x-tsx" pinned="">
+    Plot.legend({color: {type: "linear", domain: [0,500000000], scheme: "RdYlBu", label: "Recieved International Funds to Clean Energy Projects($)"}, width: 320})
+  </script>
+  <script id="46" type="application/vnd.observable.javascript" pinned="">
+    viewof year = Scrubber(years, {delay: 1000 , loop: false, autoplay: false})
+  </script>
+  <script id="47" type="application/vnd.observable.javascript" pinned="">
+    viewof highlight = Inputs.select([null,...countries],{label: "Follow a country", format: d => d ?? "(none)"})
+  </script>
+  <script id="17" type="text/markdown">
+    Creating the Bubble Chart
+  </script>
+  <script id="18" type="application/vnd.observable.javascript" pinned="">
+    bubbleChart = {
+      //Blueprint for the chart
+      const svg = d3.create("svg")
+      .attr("viewBox",[0,0,chartWidth,chartWidth])
+      .style("font","12x sans-serif")
+      .style("overflow","visible")
+
+      // Year Label in Background
+      const yearLabel = svg.append("text")
+      .attr("x",chartWidth - margin.right)
+      .attr("y",chartHeight - margin.bottom - 60)
+      .attr("text-anchor","end")
+      .attr("fill", "#eee")
+      .style("font","bold 120px time-new-roman");
+
+
+
+      //x-axis
+      svg.append("g")
+           .attr("transform", `translate(0,${chartHeight - margin.bottom})`) //place the x axis line
+           .call(d3.axisBottom(xRenewableEnergyPercent))
+           .call(g => g.append("text")// Place x-axis title text
+               .attr("x", chartWidth - margin.left)
+               .attr("y", 40)
+               .attr("fill","currentColor")
+               .attr("text-anchor","end")
+               .style("font","bold 20px times-new-roman") // font of title
+               .text("Renewable energy % of Total Energy Consumption"));
+
+      //y axis
+      svg.append("g")
+           .attr("transform", `translate(${margin.left},0)`) //place the y axis line
+           .call(d3.axisLeft(yGDP)) // base y axis on scale of yGDP
+           .call(g => g.append("text") //'GDP per Capita y-axis' title placement
+               .attr("x",-margin.left + 90)
+               .attr("y", margin.top)
+               .attr("fill","black")
+               .attr("text-anchor","start")
+               .style("font","bold 20px times-new-roman")
+               .text("GDP per Capita ($)"));
+
+      //dashed path to focus in on the path of specific country
+      const trail = svg.append("path")
+          .attr("fill","none")
+          .attr("stroke", "#888")
+          .attr("stroke-dasharray","4,3");
+
+      const line = d3.line()
+          .x(d => xRenewableEnergyPercent(d.Renewable_Energy_share__to_Total_Energy_Consumption_percent))
+          .y(d => yGDP(d.gdp_per_capita));
+
+      const bubbles = svg.append("g")
+          .attr("stroke","black")
+          .attr("stroke-opacity",0.3);
+
+      //Create own tooltip with info about gdp per capita, renewable energy percentage, land area
+      const tooltip = svg.append("g")
+          .style("pointer-events","none")
+          .attr("display","none");
+
+      const tipBox = tooltip.append("rect") // create a box for tool tip display
+          .attr("fill","white")
+          .attr("stroke","#999")
+          .attr("rx",4)
+
+      const tipText = tooltip.append("text")
+
+      function showTip(event,d) {
+        tooltip.attr("display",null);
+
+        tipText.selectAll("tspan")
+          .data([ // Country (Year) : gdp_per_capita, renewable enery percentage, land areaK2
+            `${d.Entity} (${d.Year})`,
+            `Renewable Energy % of Total Energy : ${d.Renewable_Energy_share__to_Total_Energy_Consumption_percent}%`,
+            `GDP per captia: ${d.gdp_per_capita}`,
+            `Land Area (KM^2): ${d.Land_Area_Km2}`,
+            `Clean Energy funds recieved: ${d.Clean_Energy_Funds_Recieved_Internationally_USD}`,
+            `CO^2 Emission Count: ${d.Value_co2_emissions_kt_by_country}`
+          ])
+          .join("tspan")
+            .attr("x",8)
+            .attr("y",(_,i) => 18 + i * 16)
+            .attr("font-weight",(_,i) => i === 0 ? "bold": null) // if i === 0 , bold, else null
+            .text(line=> line);
+        //Sizing box
+        const box = tipText.node().getBBox();
+        tipBox.attr("width",box.width + 16).attr("height", box.height + 12);
+
+        //place next to pointer (cursor) to the left
+        const [px,py] = d3.pointer(event,svg.node());
+        const tx = px + box.width + 40 > chartWidth ? px - box.width - 28 : px + 12;
+        tooltip.attr("transform", `translate(${tx},${py + 12})`);
+
+        //outline the bubble that is cursor is hovering
+        d3.select(event.currentTarget).attr("stroke-opacity",1).attr("stroke-width",2);
+      }
+
+      function hideTip(event){
+        tooltip.attr("display","none");
+        d3.select(event.currentTarget).attr("stroke-opacity",null).attr("stroke-width", null);
+      }
+
+
+
+
+      // IMPLEMENTING ANIMATION
+      function update(year,highlight,duration){
+        const frame = energy_data
+          .filter(d=> d.Year === year)
+          .sort((a,b) => b.Land_Area_Km2 - a.Land_Area_Km2);
+
+        const t = svg.transition()
+            .duration(duration)
+            .ease(d3.easeLinear); //Implement linear easing based on year.
+        yearLabel.text(year);
+
+        trail.attr("d",highlight
+          ? line(energy_data.filter(d=> d.Entity === highlight).sort((a,b) => a.Year - b.Year))
+          : null);
+
+
+        bubbles.selectAll("circle")
+          .data(frame, d => d.Entity) //key function
+          .join(enter => enter.append("circle")
+               //Define variables for the x and y axis
+              .attr("cx", d => xRenewableEnergyPercent(d.Renewable_Energy_share__to_Total_Energy_Consumption_percent))
+              .attr("cy", d => yGDP(d.gdp_per_capita))
+              .attr("r", d => radius(d.Land_Area_Km2))
+                //event handler
+              .on("pointerenter pointermove", showTip )// pointer enters a circle, show tooltip
+              .on("pointerleave",hideTip)) //exiting circle don't show tooltip
+          //following one country , d.Entity === highlight, hide other countries
+            .attr("fill", d => !highlight || d.Entity == highlight ?
+              concentration(d.Clean_Energy_Funds_Recieved_Internationally_USD) : "none")
+            .attr("fill-opacity", d => !highlight || d.Entity === highlight ? 0.45: 0)
+            .attr("stroke", d => !highlight || d.Entity === highlight ? "currentColor" : "none")
+          .transition(t)
+            .attr("cx", d => xRenewableEnergyPercent(d.Renewable_Energy_share__to_Total_Energy_Consumption_percent))
+            .attr("cy", d => yGDP(d.gdp_per_capita))
+            .attr("r", d => radius(d.Land_Area_Km2));
+
+      }
+
+
+
+     return Object.assign(svg.node(),{update});
+    }
+
+
+
+
+
+
+
+  </script>
+  <script id="28" type="application/vnd.observable.javascript" pinned="">
+    import {Scrubber} from "@mbostock/scrubber"
+  </script>
+  <script id="30" type="application/vnd.observable.javascript" pinned="">
+    bubbleChart.update(year,highlight,1000)
+
+  </script>
+</notebook>
